@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WargaKita Online - RT Digital</title>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.15.0/firebase-database-compat.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        :root { --primary: #667eea; --secondary: #764ba2; --danger: #ff416c; --success: #11998e; --dark: #2d3748; --light: #f7fafc; }
+        
+        body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .app { width: 100%; max-width: 420px; background: rgba(255, 255, 255, 0.95); border-radius: 30px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); min-height: 90vh; display: flex; flex-direction: column; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2); position: relative; }
+        
+        .header { background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%); color: white; padding: 40px 25px 60px; text-align: center; position: relative; }
+        .saldo-container { background: rgba(255,255,255,0.15); border-radius: 20px; padding: 20px; margin-top: 10px; border: 1px solid rgba(255,255,255,0.2); }
+        #saldo-view { font-size: 32px; font-weight: 700; }
+
+        .main-content { padding: 20px; flex: 1; display: flex; flex-direction: column; }
+        .stats-row { display: flex; gap: 10px; margin-bottom: 20px; }
+        .stat-card { flex: 1; background: white; padding: 15px; border-radius: 15px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        .stat-value { font-size: 20px; font-weight: 700; color: var(--primary); }
+        
+        .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .btn-action { background: white; border: none; padding: 20px 10px; border-radius: 20px; text-align: center; cursor: pointer; font-weight: 600; box-shadow: 0 4px 15px rgba(0,0,0,0.08); display: flex; flex-direction: column; align-items: center; gap: 8px; transition: 0.3s; }
+        .btn-action:active { transform: scale(0.95); }
+        .btn-action i { font-size: 24px; color: var(--primary); }
+
+        .log-section { background: white; border-radius: 20px; padding: 15px; flex: 1; overflow-y: auto; max-height: 300px; }
+        .log-item { padding: 10px; border-bottom: 1px solid #eee; font-size: 13px; }
+        .log-amount { font-weight: bold; color: var(--success); }
+        .log-amount.negative { color: var(--danger); }
+
+        /* Modal Style */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal.active { display: flex; }
+        .modal-content { background: white; padding: 25px; border-radius: 20px; width: 90%; max-width: 350px; }
+        .modal-input { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 10px; }
+        .modal-btn { width: 100%; padding: 12px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; margin-top: 5px; }
+        .btn-primary { background: var(--primary); color: white; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <div class="header">
+        <p><i class="fas fa-shield-alt"></i> Kas RT 05 Digital</p>
+        <div class="saldo-container">
+            <div style="font-size: 12px; opacity: 0.8;">Total Kas Terkumpul</div>
+            <h1 id="saldo-view">Rp 0</h1>
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="stats-row">
+            <div class="stat-card"><div class="stat-value" id="stat-warga">0</div><div style="font-size:10px">Warga</div></div>
+            <div class="stat-card"><div class="stat-value" id="stat-transaksi">0</div><div style="font-size:10px">Aktivitas</div></div>
+        </div>
+
+        <div class="card-grid">
+            <div class="btn-action" onclick="openModal('iuran')"><i class="fas fa-wallet" style="color:var(--success)"></i>Iuran</div>
+            <div class="btn-action" onclick="openModal('tamu')"><i class="fas fa-user-plus"></i>Tamu</div>
+            <div class="btn-action" onclick="tarikKas()"><i class="fas fa-hand-holding-usd" style="color:var(--danger)"></i>Tarik Kas</div>
+            <div class="btn-action" onclick="cetakLaporan()"><i class="fas fa-print"></i>Cetak</div>
+        </div>
+
+        <div class="log-section">
+            <p style="font-weight: bold; margin-bottom: 10px; font-size: 14px;">Riwayat Terbaru:</p>
+            <div id="logs">Memuat data...</div>
+        </div>
+    </div>
+</div>
+
+<div id="inputModal" class="modal">
+    <div class="modal-content">
+        <h3 id="modalTitle">Input Data</h3>
+        <input type="text" id="inputNama" class="modal-input" placeholder="Nama Warga/Tamu">
+        <input type="number" id="inputJumlah" class="modal-input" placeholder="Jumlah Rp (Jika ada)">
+        <button class="modal-btn btn-primary" onclick="simpanData()">Simpan Data</button>
+        <button class="modal-btn" onclick="closeModal()">Batal</button>
+    </div>
+</div>
+
+<script>
+    // 1. CONFIGURATION (Pastikan databaseURL benar!)
+    const firebaseConfig = {
+        apiKey: "AIzaSyAOKBbfT1mFO5hwTmjJPMC2Zgd4b_AkFCA",
+        authDomain: "wargakita-jawir.firebaseapp.com",
+        databaseURL: "https://wargakita-jawir-default-rtdb.firebaseio.com", 
+        projectId: "wargakita-jawir",
+        storageBucket: "wargakita-jawir.firebasestorage.app",
+        messagingSenderId: "67340385023",
+        appId: "1:67340385023:web:831cc89d3079e83f5b6ece"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let modeAktif = '';
+
+    // 2. FUNGSI LOGIKA (JAVASCRIPT)
+    function openModal(mode) {
+        modeAktif = mode;
+        document.getElementById('modalTitle').innerText = mode === 'iuran' ? 'Bayar Iuran' : 'Daftar Tamu';
+        document.getElementById('inputJumlah').style.display = mode === 'iuran' ? 'block' : 'none';
+        document.getElementById('inputModal').classList.add('active');
+    }
+
+    function closeModal() {
+        document.getElementById('inputModal').classList.remove('active');
+        document.getElementById('inputNama').value = '';
+        document.getElementById('inputJumlah').value = '';
+    }
+
+    async function simpanData() {
+        const nama = document.getElementById('inputNama').value;
+        const jumlah = parseInt(document.getElementById('inputJumlah').value) || 0;
+        
+        if(!nama) return alert("Nama tidak boleh kosong!");
+
+        try {
+            // Simpan riwayat
+            await db.ref('aktivitas').push({
+                nama: nama,
+                tipe: modeAktif === 'iuran' ? 'Bayar Iuran' : 'Tamu Datang',
+                jumlah: jumlah,
+                waktu: Date.now()
+            });
+
+            // Update saldo jika iuran
+            if(jumlah > 0) {
+                db.ref('saldo').transaction(s => (s || 0) + jumlah);
+            }
+
+            alert("Berhasil disimpan!");
+            closeModal();
+        } catch (e) { alert("Gagal: " + e.message); }
+    }
+
+    async function tarikKas() {
+        const pin = prompt("Masukkan PIN Admin (Default: 1234):");
+        if(pin !== "1234") return alert("PIN Salah!");
+        
+        const ket = prompt("Keperluan penarikan:");
+        const jumlah = parseInt(prompt("Jumlah yang ditarik (Rp):"));
+
+        if(jumlah > 0 && ket) {
+            db.ref('saldo').transaction(s => {
+                if(s >= jumlah) {
+                    db.ref('aktivitas').push({ nama: "ADMIN", tipe: "Tarik: " + ket, jumlah: -jumlah, waktu: Date.now() });
+                    return s - jumlah;
+                } else { alert("Saldo tidak cukup!"); return s; }
+            });
+        }
+    }
+
+    // 3. REAL-TIME LISTENER
+    db.ref('saldo').on('value', s => {
+        document.getElementById('saldo-view').innerText = "Rp " + (s.val() || 0).toLocaleString('id-ID');
+    });
+
+    db.ref('aktivitas').on('value', s => {
+        const data = s.val();
+        let html = "";
+        if(data) {
+            const arr = Object.values(data).reverse();
+            document.getElementById('stat-transaksi').innerText = arr.length;
+            document.getElementById('stat-warga').innerText = [...new Set(arr.map(x => x.nama))].length;
+            
+            arr.forEach(item => {
+                const neg = item.jumlah < 0;
+                html += `<div class="log-item">
+                    <b>${item.nama}</b> - ${item.tipe}<br>
+                    <span class="log-amount ${neg?'negative':''}">${neg?'-':'+'} Rp ${Math.abs(item.jumlah).toLocaleString('id-ID')}</span>
+                </div>`;
+            });
+        }
+        document.getElementById('logs').innerHTML = html || "Belum ada data.";
+    });
+
+    function cetakLaporan() {
+        window.print();
+    }
+</script>
+</body>
+</html>
